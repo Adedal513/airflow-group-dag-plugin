@@ -1,0 +1,41 @@
+# ──────────────────────────────────────────────────────────────
+# Grouped DAGs — Configuration
+# ──────────────────────────────────────────────────────────────
+#
+# Copy this file to $AIRFLOW_HOME/groups.yaml
+# (or set GROUPED_DAGS_CONFIG env var to a custom path).
+#
+# Priority:
+#   1. This config file (explicit mapping)
+#   2. DAG tags matching "group:<name>" pattern
+#   3. Everything else → "Other"
+#
+# Format:
+#   groups:
+#     <Group Display Name>:
+#       - dag_id_1
+#       - dag_id_2
+#
+# Wildcards (fnmatch):
+#   - "etl_*"     matches etl_orders, etl_customers, etc.
+#   - "ml_?"       matches ml_a, ml_b but not ml_ab
+#   - "report_[12]*" matches report_1_daily, report_2_weekly
+#
+# A DAG matched by config will NOT be checked for tag-based grouping.
+# If a DAG matches multiple groups, the first match wins (YAML order).
+# ──────────────────────────────────────────────────────────────
+
+groups:
+  ETL Pipelines:
+    - "etl_*"
+
+  ML & Analytics:
+    - ml_train_model
+    - ml_predict
+    - ml_evaluate
+
+  Reporting:
+    - "reporting_*"
+
+  Infrastructure:
+    - "infra_*"

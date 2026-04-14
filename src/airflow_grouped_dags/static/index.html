@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grouped DAGs</title>
+<style>
+  /* ── Reset & Base ─────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:         #f8f9fb;
+    --surface:    #ffffff;
+    --border:     #e2e6ec;
+    --border-h:   #cdd3dc;
+    --text:       #1a1e26;
+    --text-2:     #5a6272;
+    --text-3:     #8b92a0;
+    --accent:     #017cee;
+    --accent-bg:  #e8f4fd;
+    --green:      #1ea97c;
+    --green-bg:   #e6f7f1;
+    --amber:      #d4880f;
+    --amber-bg:   #fef4e1;
+    --red:        #d93025;
+    --red-bg:     #fde8e6;
+    --blue:       #4285f4;
+    --blue-bg:    #e8f0fe;
+    --radius:     8px;
+    --shadow-sm:  0 1px 2px rgba(0,0,0,.05);
+    --shadow:     0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04);
+    --transition: 180ms ease;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--bg);
+    padding: 24px;
+    min-height: 100vh;
+  }
+
+  /* ── Header / Toolbar ─────────────────────────────────────── */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+
+  .toolbar h1 {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .toolbar .stats {
+    font-size: 13px;
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+
+  .toolbar .spacer { flex: 1; }
+
+  .search-box {
+    position: relative;
+  }
+  .search-box svg {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-3);
+    pointer-events: none;
+  }
+  .search-box input {
+    padding: 7px 12px 7px 34px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 13px;
+    width: 240px;
+    background: var(--surface);
+    color: var(--text);
+    transition: border-color var(--transition);
+  }
+  .search-box input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-bg);
+  }
+  .search-box input::placeholder { color: var(--text-3); }
+
+  .btn-expand-all {
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    font-size: 13px;
+    color: var(--text-2);
+    cursor: pointer;
+    transition: all var(--transition);
+  }
+  .btn-expand-all:hover {
+    border-color: var(--border-h);
+    background: var(--bg);
+  }
+
+  /* ── Group (Accordion) ────────────────────────────────────── */
+  .group {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+    transition: box-shadow var(--transition);
+  }
+  .group:hover { box-shadow: var(--shadow); }
+
+  .group-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    cursor: pointer;
+    user-select: none;
+    transition: background var(--transition);
+  }
+  .group-header:hover { background: var(--bg); }
+
+  .group-chevron {
+    width: 18px;
+    height: 18px;
+    color: var(--text-3);
+    transition: transform var(--transition);
+    flex-shrink: 0;
+  }
+  .group.open .group-chevron { transform: rotate(90deg); }
+
+  .group-name {
+    font-weight: 600;
+    font-size: 14px;
+    letter-spacing: -0.005em;
+  }
+
+  .group-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--accent-bg);
+    color: var(--accent);
+  }
+
+  .group-source {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .group-source.config  { background: #e8f4fd; color: #017cee; }
+  .group-source.tag     { background: #f0e8fd; color: #7c3aed; }
+  .group-source.fallback { background: #f3f4f6; color: #8b92a0; }
+
+  .group-meta {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+
+  .group-meta .status-dot {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .group-meta .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+  }
+  .dot.active  { background: var(--green); }
+  .dot.paused  { background: var(--amber); }
+  .dot.failed  { background: var(--red); }
+  .dot.running { background: var(--blue); }
+
+  .group-failed-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--red-bg);
+    color: var(--red);
+  }
+
+  .group-body {
+    display: none;
+    border-top: 1px solid var(--border);
+  }
+  .group.open .group-body { display: block; }
+
+  /* ── DAG Row ──────────────────────────────────────────────── */
+  .dag-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px 10px 44px;
+    border-bottom: 1px solid var(--border);
+    transition: background var(--transition);
+    text-decoration: none;
+    color: inherit;
+  }
+  .dag-row:last-child { border-bottom: none; }
+  .dag-row:hover { background: #f3f5f8; }
+
+  .dag-status {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .dag-status.active { background: var(--green); }
+  .dag-status.paused { background: var(--amber); }
+
+  .dag-name {
+    font-weight: 500;
+    color: var(--accent);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex-shrink: 1;
+  }
+
+  .dag-owner {
+    font-size: 12px;
+    color: var(--text-3);
+    white-space: nowrap;
+  }
+
+  .dag-run-state {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .dag-run-state.success { background: var(--green-bg); color: var(--green); }
+  .dag-run-state.failed  { background: var(--red-bg);   color: var(--red); }
+  .dag-run-state.running { background: var(--blue-bg);  color: var(--blue); }
+  .dag-run-state.queued  { background: #f3f4f6;         color: var(--text-3); }
+  .dag-run-state.none    { background: #f3f4f6;         color: var(--text-3); }
+
+  .dag-tags {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-left: auto;
+  }
+
+  .dag-tag {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: var(--bg);
+    color: var(--text-2);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .dag-paused-label {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: var(--amber-bg);
+    color: var(--amber);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  /* ── States ───────────────────────────────────────────────── */
+  .loading, .error-state, .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-2);
+  }
+
+  .loading .spinner {
+    width: 28px;
+    height: 28px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    margin: 0 auto 16px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .error-state { color: var(--red); }
+  .error-state pre {
+    margin-top: 12px;
+    padding: 12px;
+    background: var(--red-bg);
+    border-radius: var(--radius);
+    font-size: 12px;
+    text-align: left;
+    overflow-x: auto;
+    max-width: 600px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .empty-state svg {
+    width: 48px;
+    height: 48px;
+    color: var(--text-3);
+    margin-bottom: 12px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Toolbar -->
+<div class="toolbar">
+  <h1>Grouped DAGs</h1>
+  <span class="stats" id="stats"></span>
+  <div class="spacer"></div>
+
+  <div class="search-box">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input type="text" id="search" placeholder="Filter DAGs…" autocomplete="off" />
+  </div>
+
+  <button class="btn-expand-all" id="btn-toggle-all">Expand All</button>
+</div>
+
+<!-- Content -->
+<div id="content">
+  <div class="loading">
+    <div class="spinner"></div>
+    <div>Loading DAGs…</div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const API_URL = "/grouped-dags-api/dags";
+
+  const $content   = document.getElementById("content");
+  const $stats     = document.getElementById("stats");
+  const $search    = document.getElementById("search");
+  const $toggleAll = document.getElementById("btn-toggle-all");
+
+  let allGroups  = [];
+  let totalDags  = 0;
+  let allExpanded = false;
+
+  // ── Fetch pre-grouped DAGs from backend ────────────────────
+  async function fetchGroups() {
+    const resp = await fetch(API_URL, {
+      credentials: "include",
+      headers: { "Accept": "application/json" },
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      throw new Error("API " + resp.status + ": " + text);
+    }
+    return await resp.json();
+  }
+
+  // ── Rendering ──────────────────────────────────────────────
+  function chevronSVG() {
+    return '<svg class="group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+  }
+
+  var sourceLabels = {
+    config:   "config",
+    tag:      "tag",
+    fallback: "",
+  };
+
+  // Map DagRun states to display labels and CSS classes
+  var runStateDisplay = {
+    success: { label: "success", css: "success" },
+    failed:  { label: "failed",  css: "failed" },
+    running: { label: "running", css: "running" },
+    queued:  { label: "queued",  css: "queued" },
+  };
+
+  function renderRunState(state) {
+    if (!state) {
+      return '<span class="dag-run-state none">no runs</span>';
+    }
+    var info = runStateDisplay[state] || { label: state, css: "none" };
+    return '<span class="dag-run-state ' + esc(info.css) + '">' + esc(info.label) + '</span>';
+  }
+
+  function renderDagRow(dag) {
+    var status = dag.is_paused ? "paused" : "active";
+    var owners = (dag.owners || []).join(", ");
+    var tags = (dag.tags || [])
+      .filter(function(t) { return !t.toLowerCase().startsWith("group:"); })
+      .map(function(t) { return '<span class="dag-tag">' + esc(t) + '</span>'; })
+      .join("");
+
+    var dagUrl = "/dags/" + encodeURIComponent(dag.dag_id);
+
+    return '<a class="dag-row" href="' + dagUrl + '" target="_top" data-dagid="' + esc(dag.dag_id) + '">'
+      + '<span class="dag-status ' + status + '" title="' + status + '"></span>'
+      + '<span class="dag-name">' + esc(dag.dag_id) + '</span>'
+      + (dag.is_paused ? '<span class="dag-paused-label">paused</span>' : "")
+      + renderRunState(dag.last_run_state)
+      + (owners ? '<span class="dag-owner">' + esc(owners) + '</span>' : "")
+      + '<span class="dag-tags">' + tags + '</span>'
+      + '</a>';
+  }
+
+  function renderGroup(group, index) {
+    var activeCount = group.dags.filter(function(d) { return !d.is_paused; }).length;
+    var pausedCount = group.dags.length - activeCount;
+    var failedCount = group.dags.filter(function(d) { return d.last_run_state === "failed"; }).length;
+    var runningCount = group.dags.filter(function(d) { return d.last_run_state === "running"; }).length;
+
+    var sourceLabel = sourceLabels[group.source] || "";
+    var sourceHTML = sourceLabel
+      ? '<span class="group-source ' + esc(group.source) + '">' + esc(sourceLabel) + '</span>'
+      : "";
+
+    return '<div class="group" data-group="' + esc(group.name) + '" id="group-' + index + '">'
+      + '<div class="group-header" onclick="toggleGroup(' + index + ')">'
+      + chevronSVG()
+      + '<span class="group-name">' + esc(group.name) + '</span>'
+      + '<span class="group-badge">' + group.dags.length + '</span>'
+      + sourceHTML
+      + (failedCount > 0 ? '<span class="group-failed-badge">' + failedCount + ' failed</span>' : "")
+      + '<div class="group-meta">'
+      + (activeCount > 0 ? '<span class="status-dot"><span class="dot active"></span>' + activeCount + ' active</span>' : "")
+      + (pausedCount > 0 ? '<span class="status-dot"><span class="dot paused"></span>' + pausedCount + ' paused</span>' : "")
+      + (runningCount > 0 ? '<span class="status-dot"><span class="dot running"></span>' + runningCount + ' running</span>' : "")
+      + '</div>'
+      + '</div>'
+      + '<div class="group-body">'
+      + group.dags.map(renderDagRow).join("")
+      + '</div>'
+      + '</div>';
+  }
+
+  function render(groups) {
+    var query = $search.value.toLowerCase().trim();
+
+    // Filter: keep only groups that have matching DAGs
+    var filtered;
+    if (query) {
+      filtered = groups
+        .map(function(g) {
+          return {
+            name: g.name,
+            source: g.source,
+            dags: g.dags.filter(function(d) {
+              return d.dag_id.toLowerCase().indexOf(query) !== -1;
+            }),
+          };
+        })
+        .filter(function(g) { return g.dags.length > 0; });
+    } else {
+      filtered = groups;
+    }
+
+    // Stats
+    var dagCount = filtered.reduce(function(sum, g) { return sum + g.dags.length; }, 0);
+    var activeCount = filtered.reduce(function(sum, g) {
+      return sum + g.dags.filter(function(d) { return !d.is_paused; }).length;
+    }, 0);
+    $stats.textContent = dagCount + " DAGs (" + activeCount + " active)";
+
+    if (filtered.length === 0) {
+      $content.innerHTML =
+        '<div class="empty-state">'
+        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 12h6m-3-3v6m-7 4h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>'
+        + '<div>' + (query ? "No DAGs match your filter." : "No DAGs found.") + '</div>'
+        + '</div>';
+      return;
+    }
+
+    $content.innerHTML = filtered.map(function(g, i) { return renderGroup(g, i); }).join("");
+
+    // Auto-expand when searching
+    if (query) {
+      document.querySelectorAll(".group").forEach(function(g) { g.classList.add("open"); });
+    }
+  }
+
+  // ── Interactions ───────────────────────────────────────────
+  window.toggleGroup = function (index) {
+    var el = document.getElementById("group-" + index);
+    if (el) el.classList.toggle("open");
+  };
+
+  $toggleAll.addEventListener("click", function() {
+    allExpanded = !allExpanded;
+    document.querySelectorAll(".group").forEach(function(g) {
+      g.classList.toggle("open", allExpanded);
+    });
+    $toggleAll.textContent = allExpanded ? "Collapse All" : "Expand All";
+  });
+
+  var searchTimer;
+  $search.addEventListener("input", function() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function() { render(allGroups); }, 150);
+  });
+
+  // ── Utility ────────────────────────────────────────────────
+  function esc(str) {
+    var div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  // ── Init ───────────────────────────────────────────────────
+  async function init() {
+    try {
+      var data = await fetchGroups();
+      allGroups = data.groups || [];
+      totalDags = data.total || 0;
+      render(allGroups);
+    } catch (err) {
+      $content.innerHTML =
+        '<div class="error-state">'
+        + '<strong>Failed to load DAGs</strong>'
+        + '<pre>' + esc(err.message) + '</pre>'
+        + '<p style="margin-top:12px; color: var(--text-2); font-size:13px;">'
+        + 'Make sure you are logged into Airflow and the REST API is accessible.'
+        + '</p></div>';
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
